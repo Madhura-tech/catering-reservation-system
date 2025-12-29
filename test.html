@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test - Indian Catering System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background: #0056b3; }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🍛 Catering System - Test Page</h1>
+    
+    <div class="test-section">
+        <h2>System Status</h2>
+        <div id="systemStatus" class="status info">Checking system...</div>
+    </div>
+
+    <div class="test-section">
+        <h2>Quick Registration Test</h2>
+        <input type="text" id="testName" placeholder="Full Name" value="Test User">
+        <input type="email" id="testEmail" placeholder="Email" value="test@example.com">
+        <input type="password" id="testPassword" placeholder="Password" value="password123">
+        <input type="tel" id="testPhone" placeholder="Phone" value="+91-9876543210">
+        <select id="testRole">
+            <option value="user">User</option>
+            <option value="admin">Admin</option>
+        </select>
+        <button onclick="testRegister()">Test Register</button>
+        <div id="registerResult"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Quick Login Test</h2>
+        <input type="email" id="loginEmail" placeholder="Email" value="test@example.com">
+        <input type="password" id="loginPassword" placeholder="Password" value="password123">
+        <select id="loginRole">
+            <option value="user">User</option>
+            <option value="admin">Admin</option>
+        </select>
+        <button onclick="testLogin()">Test Login</button>
+        <div id="loginResult"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Current User Status</h2>
+        <div id="userStatus">Not logged in</div>
+        <button onclick="testLogout()">Logout</button>
+    </div>
+
+    <div class="test-section">
+        <h2>Actions</h2>
+        <button onclick="window.location.href='index.html'">Go to Main App</button>
+        <button onclick="clearAllData()">Clear All Test Data</button>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-firestore-compat.js"></script>
+    
+    <!-- Custom Scripts -->
+    <script src="js/firebase-config.js"></script>
+    <script src="js/logger.js"></script>
+
+    <script>
+        let currentUser = null;
+
+        // Wait for Firebase to be ready
+        window.addEventListener('firebaseReady', () => {
+            updateSystemStatus();
+            checkCurrentUser();
+        });
+
+        function updateSystemStatus() {
+            const statusDiv = document.getElementById('systemStatus');
+            if (window.auth && window.db) {
+                statusDiv.className = 'status success';
+                statusDiv.textContent = '✅ System Ready - Firebase services initialized';
+            } else {
+                statusDiv.className = 'status error';
+                statusDiv.textContent = '❌ System Error - Firebase services not available';
+            }
+        }
+
+        async function testRegister() {
+            const resultDiv = document.getElementById('registerResult');
+            
+            if (!window.auth) {
+                resultDiv.innerHTML = '<div class="status error">Authentication service not ready</div>';
+                return;
+            }
+
+            const name = document.getElementById('testName').value;
+            const email = document.getElementById('testEmail').value;
+            const password = document.getElementById('testPassword').value;
+            const phone = document.getElementById('testPhone').value;
+            const role = document.getElementById('testRole').value;
+
+            try {
+                resultDiv.innerHTML = '<div class="status info">Registering...</div>';
+                
+                const userCredential = await window.auth.createUserWithEmailAndPassword(email, password);
+                const user = userCredential.user;
+                
+                const userData = {
+                    name,
+                    email,
+                    phone,
+                    role,
+                    createdAt: new Date()
+                };
+                
+                await window.db.collection('users').doc(user.uid).set(userData);
+                
+                currentUser = { ...userData, uid: user.uid };
+                resultDiv.innerHTML = '<div class="status success">✅ Registration successful!</div>';
+                updateUserStatus();
+                
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="status error">❌ Registration failed: ${error.message}</div>`;
+            }
+        }
+
+        async function testLogin() {
+            const resultDiv = document.getElementById('loginResult');
+            
+            if (!window.auth) {
+                resultDiv.innerHTML = '<div class="status error">Authentication service not ready</div>';
+                return;
+            }
+
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            const role = document.getElementById('loginRole').value;
+
+            try {
+                resultDiv.innerHTML = '<div class="status info">Logging in...</div>';
+                
+                const userCredential = await window.auth.signInWithEmailAndPassword(email, password);
+                const user = userCredential.user;
+                
+                const userDoc = await window.db.collection('users').doc(user.uid).get();
+                let userData = userDoc.data();
+                
+                if (!userData) {
+                    userData = {
+                        name: email.split('@')[0],
+                        email: email,
+                        role: role,
+                        phone: '',
+                        createdAt: new Date()
+                    };
+                    await window.db.collection('users').doc(user.uid).set(userData);
+                }
+                
+                if (userData.role === role) {
+                    currentUser = { ...userData, uid: user.uid };
+                    resultDiv.innerHTML = '<div class="status success">✅ Login successful!</div>';
+                    updateUserStatus();
+                } else {
+                    throw new Error('Invalid role selected');
+                }
+                
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="status error">❌ Login failed: ${error.message}</div>`;
+            }
+        }
+
+        async function testLogout() {
+            if (!window.auth) return;
+            
+            try {
+                await window.auth.signOut();
+                currentUser = null;
+                updateUserStatus();
+                document.getElementById('loginResult').innerHTML = '';
+                document.getElementById('registerResult').innerHTML = '';
+            } catch (error) {
+                console.error('Logout failed:', error);
+            }
+        }
+
+        function checkCurrentUser() {
+            if (window.auth && window.auth.onAuthStateChanged) {
+                window.auth.onAuthStateChanged(async (user) => {
+                    if (user) {
+                        try {
+                            const userDoc = await window.db.collection('users').doc(user.uid).get();
+                            if (userDoc.exists) {
+                                currentUser = { ...userDoc.data(), uid: user.uid };
+                                updateUserStatus();
+                            }
+                        } catch (error) {
+                            console.error('Error checking user:', error);
+                        }
+                    } else {
+                        currentUser = null;
+                        updateUserStatus();
+                    }
+                });
+            }
+        }
+
+        function updateUserStatus() {
+            const statusDiv = document.getElementById('userStatus');
+            if (currentUser) {
+                statusDiv.innerHTML = `
+                    <div class="status success">
+                        ✅ Logged in as: <strong>${currentUser.name}</strong><br>
+                        Email: ${currentUser.email}<br>
+                        Role: ${currentUser.role}
+                    </div>
+                `;
+            } else {
+                statusDiv.innerHTML = '<div class="status info">Not logged in</div>';
+            }
+        }
+
+        function clearAllData() {
+            if (confirm('This will clear all test data. Continue?')) {
+                localStorage.clear();
+                location.reload();
+            }
+        }
+
+        // Initialize when page loads
+        setTimeout(() => {
+            if (!window.auth) {
+                updateSystemStatus();
+            }
+        }, 1000);
+    </script>
+</body>
+</html>

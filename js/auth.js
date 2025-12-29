@@ -1,5 +1,32 @@
 // Authentication Module
 let currentUser = null;
+let authReady = false;
+
+// Wait for Firebase to be ready
+window.addEventListener('firebaseReady', () => {
+    authReady = true;
+    initializeAuth();
+});
+
+// Initialize authentication after Firebase is ready
+function initializeAuth() {
+    // Check authentication state on page load
+    if (window.auth) {
+        window.auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                try {
+                    const userDoc = await window.db.collection('users').doc(user.uid).get();
+                    if (userDoc.exists) {
+                        currentUser = { ...userDoc.data(), uid: user.uid };
+                        updateUIForUser(currentUser);
+                    }
+                } catch (error) {
+                    logger.error('AUTH_STATE_CHECK_FAILED', { error: error.message });
+                }
+            }
+        });
+    }
+}
 
 // Show authentication modal
 function showAuth() {
@@ -35,6 +62,11 @@ function showRegister() {
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     
+    if (!authReady || !window.auth) {
+        alert('Authentication system not ready. Please try again.');
+        return;
+    }
+    
     const email = document.getElementById('loginEmail').value;
     const password = document.getElementById('loginPassword').value;
     const role = document.getElementById('loginRole').value;
@@ -42,18 +74,31 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     try {
         logger.info('LOGIN_ATTEMPT', { email, role });
         
-        const userCredential = await auth.signInWithEmailAndPassword(email, password);
+        const userCredential = await window.auth.signInWithEmailAndPassword(email, password);
         const user = userCredential.user;
         
         // Get user data from Firestore
-        const userDoc = await db.collection('users').doc(user.uid).get();
-        const userData = userDoc.data();
+        const userDoc = await window.db.collection('users').doc(user.uid).get();
+        let userData = userDoc.data();
         
-        if (userData && userData.role === role) {
+        // If user doesn't exist in database, create default user data
+        if (!userData) {
+            userData = {
+                name: email.split('@')[0],
+                email: email,
+                role: role,
+                phone: '',
+                createdAt: new Date()
+            };
+            await window.db.collection('users').doc(user.uid).set(userData);
+        }
+        
+        if (userData.role === role) {
             currentUser = { ...userData, uid: user.uid };
             updateUIForUser(currentUser);
             closeAuth();
             logger.info('LOGIN_SUCCESS', { email, role });
+            alert('Login successful!');
         } else {
             throw new Error('Invalid role selected');
         }
@@ -68,6 +113,11 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 document.getElementById('registerForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     
+    if (!authReady || !window.auth) {
+        alert('Authentication system not ready. Please try again.');
+        return;
+    }
+    
     const name = document.getElementById('registerName').value;
     const email = document.getElementById('registerEmail').value;
     const password = document.getElementById('registerPassword').value;
@@ -77,7 +127,7 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     try {
         logger.info('REGISTER_ATTEMPT', { email, role });
         
-        const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+        const userCredential = await window.auth.createUserWithEmailAndPassword(email, password);
         const user = userCredential.user;
         
         // Save user data to Firestore
@@ -89,12 +139,13 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
             createdAt: new Date()
         };
         
-        await db.collection('users').doc(user.uid).set(userData);
+        await window.db.collection('users').doc(user.uid).set(userData);
         
         currentUser = { ...userData, uid: user.uid };
         updateUIForUser(currentUser);
         closeAuth();
         logger.info('REGISTER_SUCCESS', { email, role });
+        alert('Registration successful!');
         
     } catch (error) {
         logger.error('REGISTER_FAILED', { email, error: error.message });
@@ -107,27 +158,38 @@ function updateUIForUser(user) {
     document.getElementById('authBtn').style.display = 'none';
     document.getElementById('logoutBtn').style.display = 'block';
     document.getElementById('profileLink').style.display = 'block';
-    document.getElementById('ordersLink').style.display = 'block';
     
     if (user.role === 'admin') {
         document.getElementById('adminControls').style.display = 'block';
+        document.getElementById('dashboardLink').style.display = 'block';
+        document.getElementById('cartLink').style.display = 'none';
+        setTimeout(() => loadDashboard(), 500);
+    } else {
+        document.getElementById('ordersLink').style.display = 'block';
+        document.getElementById('cartLink').style.display = 'block';
+        loadOrders();
     }
     
     updateProfile();
-    loadOrders();
     logger.info('UI_UPDATED_FOR_USER', { role: user.role });
 }
 
 // Logout function
 async function logout() {
+    if (!authReady || !window.auth) {
+        return;
+    }
+    
     try {
-        await auth.signOut();
+        await window.auth.signOut();
         currentUser = null;
         
         document.getElementById('authBtn').style.display = 'block';
         document.getElementById('logoutBtn').style.display = 'none';
         document.getElementById('profileLink').style.display = 'none';
         document.getElementById('ordersLink').style.display = 'none';
+        document.getElementById('dashboardLink').style.display = 'none';
+        document.getElementById('cartLink').style.display = 'block';
         document.getElementById('adminControls').style.display = 'none';
         
         showSection('home');
@@ -138,17 +200,3 @@ async function logout() {
     }
 }
 
-// Check authentication state on page load
-auth.onAuthStateChanged(async (user) => {
-    if (user) {
-        try {
-            const userDoc = await db.collection('users').doc(user.uid).get();
-            if (userDoc.exists) {
-                currentUser = { ...userDoc.data(), uid: user.uid };
-                updateUIForUser(currentUser);
-            }
-        } catch (error) {
-            logger.error('AUTH_STATE_CHECK_FAILED', { error: error.message });
-        }
-    }
-});

@@ -1,45 +1,138 @@
-// Firebase Configuration - Local Demo Setup
-// For production, replace with your actual Firebase config
+/**
+ * Demo Mode Configuration - No Firebase Required
+ * This system works entirely offline using localStorage
+ */
 const firebaseConfig = {
-    apiKey: "demo-api-key",
-    authDomain: "demo-project.firebaseapp.com",
-    projectId: "demo-project",
-    storageBucket: "demo-project.appspot.com",
-    messagingSenderId: "123456789",
-    appId: "demo-app-id"
+    demo: true // Force demo mode
 };
 
-// Initialize Firebase with error handling
-try {
-    firebase.initializeApp(firebaseConfig);
-    
-    // Initialize Firebase services
-    window.auth = firebase.auth();
-    window.db = firebase.firestore();
-    
-    console.log('Firebase initialized successfully');
-} catch (error) {
-    console.error('Firebase initialization failed:', error);
-    
-    // Fallback for demo mode without Firebase
-    window.auth = {
-        createUserWithEmailAndPassword: () => Promise.resolve({ user: { uid: 'demo-uid' } }),
-        signInWithEmailAndPassword: () => Promise.resolve({ user: { uid: 'demo-uid' } }),
-        signOut: () => Promise.resolve(),
-        onAuthStateChanged: () => {}
-    };
-    
-    window.db = {
-        collection: () => ({
-            doc: () => ({
-                set: () => Promise.resolve(),
-                get: () => Promise.resolve({ exists: true, data: () => ({ name: 'Demo User', role: 'user' }) }),
-                update: () => Promise.resolve()
-            }),
-            add: () => Promise.resolve({ id: 'demo-id' }),
-            where: () => ({
-                get: () => Promise.resolve({ docs: [] })
+/**
+ * Demo Authentication and Database System
+ */
+class DemoSystem {
+    constructor() {
+        this.initAuth();
+        this.initDB();
+        this.isInitialized = true;
+        console.log('✅ Demo system initialized');
+        
+        // Dispatch ready event immediately
+        setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('firebaseReady'));
+        }, 100);
+    }
+
+    initAuth() {
+        this.auth = {
+            currentUser: JSON.parse(localStorage.getItem('currentUser')) || null,
+            
+            createUserWithEmailAndPassword: (email, password) => {
+                const users = JSON.parse(localStorage.getItem('demoUsers') || '{}');
+                if (users[email]) {
+                    return Promise.reject(new Error('User already exists'));
+                }
+                
+                const user = { uid: `demo-${Date.now()}`, email };
+                users[email] = { password, uid: user.uid };
+                localStorage.setItem('demoUsers', JSON.stringify(users));
+                
+                this.currentUser = user;
+                localStorage.setItem('currentUser', JSON.stringify(user));
+                
+                return Promise.resolve({ user });
+            },
+            
+            signInWithEmailAndPassword: (email, password) => {
+                const users = JSON.parse(localStorage.getItem('demoUsers') || '{}');
+                const userData = users[email];
+                
+                if (!userData || userData.password !== password) {
+                    return Promise.reject(new Error('Invalid email or password'));
+                }
+                
+                const user = { uid: userData.uid, email };
+                this.currentUser = user;
+                localStorage.setItem('currentUser', JSON.stringify(user));
+                
+                return Promise.resolve({ user });
+            },
+            
+            signOut: () => {
+                this.currentUser = null;
+                localStorage.removeItem('currentUser');
+                return Promise.resolve();
+            },
+            
+            onAuthStateChanged: (callback) => {
+                setTimeout(() => callback(this.currentUser), 100);
+                return () => {};
+            }
+        };
+    }
+
+    initDB() {
+        this.db = {
+            collection: (path) => ({
+                doc: (id) => ({
+                    set: (data) => {
+                        const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                        collection[id] = data;
+                        localStorage.setItem(`demo_${path}`, JSON.stringify(collection));
+                        return Promise.resolve();
+                    },
+                    get: () => {
+                        const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                        const data = collection[id];
+                        return Promise.resolve({
+                            exists: !!data,
+                            data: () => data || {},
+                            id
+                        });
+                    },
+                    update: (data) => {
+                        const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                        collection[id] = { ...collection[id], ...data };
+                        localStorage.setItem(`demo_${path}`, JSON.stringify(collection));
+                        return Promise.resolve();
+                    },
+                    delete: () => {
+                        const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                        delete collection[id];
+                        localStorage.setItem(`demo_${path}`, JSON.stringify(collection));
+                        return Promise.resolve();
+                    }
+                }),
+                add: (data) => {
+                    const id = `demo-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+                    const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                    collection[id] = data;
+                    localStorage.setItem(`demo_${path}`, JSON.stringify(collection));
+                    return Promise.resolve({ id });
+                },
+                where: () => ({
+                    get: () => {
+                        const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                        const docs = Object.entries(collection).map(([id, data]) => ({
+                            id,
+                            data: () => data
+                        }));
+                        return Promise.resolve({ docs });
+                    }
+                }),
+                get: () => {
+                    const collection = JSON.parse(localStorage.getItem(`demo_${path}`) || '{}');
+                    const docs = Object.entries(collection).map(([id, data]) => ({
+                        id,
+                        data: () => data
+                    }));
+                    return Promise.resolve({ docs });
+                }
             })
-        })
-    };
+        };
+    }
 }
+
+// Initialize demo system
+const demoSystem = new DemoSystem();
+window.auth = demoSystem.auth;
+window.db = demoSystem.db;

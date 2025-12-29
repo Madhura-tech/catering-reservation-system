@@ -2,6 +2,12 @@
 class Logger {
     constructor() {
         this.logs = [];
+        this.isReady = false;
+        
+        // Wait for Firebase to be ready
+        window.addEventListener('firebaseReady', () => {
+            this.isReady = true;
+        });
     }
 
     log(level, action, data = {}) {
@@ -10,7 +16,7 @@ class Logger {
             level: level,
             action: action,
             data: data,
-            user: auth.currentUser ? auth.currentUser.email : 'anonymous'
+            user: (this.isReady && window.auth && window.auth.currentUser) ? window.auth.currentUser.email : 'anonymous'
         };
         
         this.logs.push(logEntry);
@@ -19,9 +25,9 @@ class Logger {
         // Store in localStorage for persistence
         localStorage.setItem('appLogs', JSON.stringify(this.logs));
         
-        // Also store in Firebase for admin access
-        if (auth.currentUser) {
-            db.collection('logs').add(logEntry).catch(console.error);
+        // Also store in Firebase for admin access (if available)
+        if (this.isReady && window.db && window.auth && window.auth.currentUser) {
+            window.db.collection('logs').add(logEntry).catch(console.error);
         }
     }
 
