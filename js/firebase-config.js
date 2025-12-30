@@ -136,3 +136,10 @@ class DemoSystem {
 const demoSystem = new DemoSystem();
 window.auth = demoSystem.auth;
 window.db = demoSystem.db;
+
+// Ensure ready event is fired after all scripts load
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('firebaseReady'));
+    }, 50);
+});

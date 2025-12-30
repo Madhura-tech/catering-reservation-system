@@ -28,8 +28,26 @@ document.addEventListener('DOMContentLoaded', () => {
             if (href && href.startsWith('#')) {
                 const sectionId = href.substring(1);
                 showSection(sectionId);
+                // Close mobile menu after clicking a link
+                closeMobileMenu();
             }
         });
+    });
+    
+    // Hamburger menu functionality
+    const hamburger = document.getElementById('hamburger');
+    const navMenu = document.getElementById('navMenu');
+    
+    hamburger.addEventListener('click', () => {
+        hamburger.classList.toggle('active');
+        navMenu.classList.toggle('active');
+    });
+    
+    // Close mobile menu when clicking outside
+    document.addEventListener('click', (e) => {
+        if (!hamburger.contains(e.target) && !navMenu.contains(e.target)) {
+            closeMobileMenu();
+        }
     });
     
     // Close modals when clicking outside
@@ -50,6 +68,14 @@ document.addEventListener('DOMContentLoaded', () => {
     
     logger.info('APPLICATION_INITIALIZED');
 });
+
+// Close mobile menu
+function closeMobileMenu() {
+    const hamburger = document.getElementById('hamburger');
+    const navMenu = document.getElementById('navMenu');
+    hamburger.classList.remove('active');
+    navMenu.classList.remove('active');
+}
 
 // Error handling for the entire application
 window.addEventListener('error', (e) => {

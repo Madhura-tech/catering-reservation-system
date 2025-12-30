@@ -2,6 +2,11 @@
 let cart = [];
 let cartReady = false;
 
+// Initialize cart immediately if demo system is ready
+if (window.db) {
+    cartReady = true;
+}
+
 // Wait for Firebase to be ready
 window.addEventListener('firebaseReady', () => {
     cartReady = true;
@@ -9,6 +14,13 @@ window.addEventListener('firebaseReady', () => {
 
 // Add product to cart
 function addToCart(productId) {
+    // Check if user is logged in
+    if (!currentUser) {
+        alert('Please login to add items to cart');
+        showAuth();
+        return;
+    }
+    
     const product = products.find(p => p.id === productId);
     if (!product) return;
     

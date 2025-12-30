@@ -2,6 +2,12 @@
 let currentUser = null;
 let authReady = false;
 
+// Initialize authentication immediately if demo system is ready
+if (window.auth && window.db) {
+    authReady = true;
+    initializeAuth();
+}
+
 // Wait for Firebase to be ready
 window.addEventListener('firebaseReady', () => {
     authReady = true;
